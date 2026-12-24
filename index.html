@@ -1,46 +1,170 @@
-    <!-- SIMULATION LAYOUT: one screen, no scrolling -->
-    <style>
-      /* Hidden, to keep the screen clean. Delete a line to show that part again. */
-      body:not(.presenting) :is(#scenarios, #theory, #electrical, #model, .needs) { display: none; }
-      .topbar nav, .topbar-title, .scene-title p { display: none; }
-      .deck label, #scenarioButtons > div:nth-child(2) { display: none; }
-      #runFigures, .time-charts figure:nth-child(3) { display: none; }
-      #controls h2, #keepButton, #clearButton, #csvButton, .sliders .wide { display: none; }
-      .sliders label[for='slider-ev-stormStart'] { display: none; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mars settlement simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="script.js" defer></script>
+<style>
+  /* One clean screen: the picture and one control bar */
+  body:not(.presenting) main { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); height: 100vh; height: 100dvh; }
+  body:not(.presenting) main > section { display: none; }
+  body:not(.presenting) main > .scene { grid-area: 1 / 1; display: flex; min-height: 0; padding: 18px 24px; }
+  body:not(.presenting) main > .deck { grid-area: 3 / 1; display: block; padding: 12px 24px; }
+  .scene h1 { font-size: clamp(24px, 2.4vw, 34px); }
+  .scene .verdict { font-size: clamp(17px, 1.5vw, 21px); margin-top: 6px; }
+  .scene-title { max-width: 620px; }
 
-      /* Layout */
-      body:not(.presenting) .wrap { max-width: none; }
-      body:not(.presenting) .band { padding: 10px 20px; }
-      body:not(.presenting) .scene { padding-inline: 20px; }
-      body:not(.presenting) .scenario-groups { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px 32px; }
-      body:not(.presenting) .sliders { grid-template-columns: 1fr; gap: 14px; }
-      .topbar { justify-content: flex-end; }
+  /* Control bar */
+  .deck .wrap { max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .deck #timeline { flex: 1 1 200px; }
+  .deck #scenario { width: 250px; }
+  .deck button { padding: 0 16px; }
 
-      @media (min-width: 761px) {
-        body .time-charts { grid-template-columns: 1fr 1fr; }
+  /* Panels that open from the bar */
+  body.graphs:not(.presenting) main > .results { grid-area: 2 / 1; display: block; padding: 12px 24px; }
+  body:not(.presenting) .results .chart { height: 21vh; }
+  .results .wrap { max-width: none; }
+  .time-charts { grid-template-columns: 1fr 1fr; }
+  body.settings:not(.presenting) main > .controls {
+    grid-area: 1 / 1 / 3 / 2; justify-self: end; z-index: 5; display: block; width: 300px; padding: 16px 20px; overflow-y: auto;
+  }
+  .sliders { grid-template-columns: 1fr; gap: 14px; }
+  .sliders .wide { display: none; }
+  .sliders input { height: 30px; }
+
+  @media (max-width: 760px) {
+    .deck #scenario { flex: 1; width: auto; }
+    .deck #timeline { flex-basis: 100%; }
+    .time-charts { grid-template-columns: 1fr; }
+    body:not(.presenting) .results .chart { height: 13vh; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- The picture -->
+  <section class="scene" data-view="sim">
+    <canvas id="sceneCanvas" role="img" aria-label="Mars settlement"></canvas>
+    <div class="scene-title">
+      <h1>Mars settlement simulator</h1>
+      <p id="verdict" class="verdict" aria-live="polite"></p>
+    </div>
+    <dl class="figures scene-figures">
+      <div><dt>day</dt><dd id="liveDay">0</dd></div>
+      <div><dt>people</dt><dd id="livePeople">0</dd></div>
+      <div><dt>days of stock left</dt><dd id="liveStock">0</dd></div>
+    </dl>
+  </section>
+
+  <!-- Graphs button -->
+  <section class="results band" data-view="sim">
+    <div class="wrap">
+      <div id="legend" class="legend"></div>
+      <div class="time-charts">
+        <figure><figcaption>Population <small>people</small></figcaption><svg class="chart" id="chartP" role="img" aria-label="Population over time"></svg></figure>
+        <figure><figcaption>Resource stock <small>kg</small></figcaption><svg class="chart" id="chartR" role="img" aria-label="Resource stock over time"></svg></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sliders button -->
+  <section class="controls">
+    <button type="button" id="resetButton">Back to report values</button>
+    <div id="sliders" class="sliders" style="margin-top:14px"></div>
+  </section>
+
+  <!-- Control bar -->
+  <section class="deck">
+    <div class="wrap">
+      <button type="button" id="playButton" class="primary">Play</button>
+      <select id="scenario" aria-label="Scenario"></select>
+      <input type="range" id="timeline" min="0" max="1000" value="0" aria-label="Day in the run">
+      <button type="button" data-panel="graphs" aria-pressed="false">Graphs</button>
+      <button type="button" data-panel="settings" aria-pressed="false">Sliders</button>
+      <button type="button" id="presentButton">Present</button>
+    </div>
+  </section>
+
+  <!-- Shown only in Present mode -->
+  <section class="cases band" data-view="storms ships"><div class="wrap"><div class="two-columns">
+    <div class="storm-cases">
+      <h3>Four dust storm cases, starting from the settled base</h3>
+      <table id="stormTable"><thead><tr><th>Case</th><th>Days without stock</th><th>Lowest stock</th><th>Lowest population</th><th>People, day 1,500</th></tr></thead><tbody></tbody></table>
+      <p class="note">The storm cuts production capacity to 30% from day 100 to day 280.</p>
+    </div>
+    <div class="ship-cases"><table id="shipTable"><tbody></tbody></table></div>
+  </div></div></section>
+
+  <section class="theory band" data-view="theory"><div class="wrap"><div class="two-charts">
+    <figure><figcaption>Stock against population</figcaption><svg class="chart tall" id="chartPhase" role="img" aria-label="Phase portrait"></svg></figure>
+    <figure><figcaption>When both equilibria vanish</figcaption><svg class="chart tall" id="chartBif" role="img" aria-label="Bifurcation diagram"></svg></figure>
+  </div></div></section>
+
+  <section class="electrical band" data-view="electrical"><div class="wrap"><div class="two-charts">
+    <figure><figcaption>Equivalent circuit, live <small id="chargeState"></small></figcaption><svg class="chart tall" id="chartCircuit" role="img" aria-label="Equivalent circuit"></svg></figure>
+    <figure><figcaption>Pole map <small>eigenvalues, 1/day</small></figcaption><svg class="chart tall" id="chartPoles" role="img" aria-label="Pole map"></svg></figure>
+  </div></div></section>
+
+  <section class="needs band" data-view="needs"><div class="wrap">
+    <h2>What the settlement needs to survive</h2>
+    <dl id="needs" class="figures large"></dl>
+  </div></section>
+</main>
+
+<aside id="presenter" class="presenter" aria-label="Presentation" tabindex="-1" hidden>
+  <div class="presenter-text" aria-live="polite"><h2 id="slideTitle"></h2><p id="slideText"></p></div>
+  <div class="row presenter-buttons">
+    <button type="button" id="slideBack">Back</button><span id="slideCount"></span>
+    <button type="button" id="slideNext" class="primary">Next</button>
+    <button type="button" id="slidePlay">Pause</button><button type="button" id="slideExit">Exit</button>
+  </div>
+</aside>
+<div id="tooltip" class="tooltip" hidden></div>
+
+<!-- Not shown, but script.js needs these parts. Do not delete. -->
+<div hidden>
+  <div id="scenarioButtons"></div><dl id="runFigures"></dl><span id="liveMade"></span><svg id="chartB"></svg>
+  <select id="runLength"></select><select id="playSpeed"><option value="1">1</option></select>
+  <button id="restartButton"></button><button id="themeButton"></button><button id="keepButton"></button>
+  <button id="clearButton"></button><button id="csvButton"></button><button id="byBeta"></button><button id="byC"></button>
+  <table id="eigenTable"><thead><tr><th></th></tr></thead><tbody></tbody></table>
+  <table id="analogyTable"><tbody></tbody></table><table id="checkTable"><tbody></tbody></table>
+</div>
+
+<script>
+  addEventListener('load', () => {
+    const list = document.getElementById('scenario');
+    const buttons = document.getElementById('scenarioButtons');
+
+    // Scenario list
+    let group;
+    for (const s of MarsModel.SCENARIOS) {
+      if (s.group) {
+        group = document.createElement('optgroup');
+        group.label = s.group;
+        list.append(group);
       }
-      @media (min-width: 1000px) {
-        body:not(.presenting) {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) 290px;
-          grid-template-rows: auto minmax(0, 1fr) auto auto;
-          height: 100vh;
-          min-height: 600px;
-        }
-        body:not(.presenting) main { display: contents; }
-        body:not(.presenting) .scene { grid-area: 1 / 1 / 3 / 2; min-height: 0; }
-        body:not(.presenting) .deck { grid-area: 3 / 1; }
-        body:not(.presenting) .results { grid-area: 4 / 1; }
-        body:not(.presenting) .topbar { grid-area: 1 / 2; padding: 6px 20px; justify-content: space-between; }
-        body:not(.presenting) .topbar-actions { width: 100%; margin: 0; }
-        body:not(.presenting) .topbar .primary { flex: 1; }
-        body:not(.presenting) .controls { grid-area: 2 / 2 / 5 / 3; overflow-y: auto; }
-        body:not(.presenting) .sliders input { height: 26px; }
-        body:not(.presenting) .sliders h3 { font-size: 18px; margin-bottom: 4px; }
-        body:not(.presenting) .chart:not(.tall) { height: clamp(120px, 21vh, 230px); }
-      }
-    </style>
-    <script>
-      // Start the simulation by itself when the page opens
-      addEventListener('load', () => document.getElementById('restartButton').click());
-    </script>
+      group.append(new Option(s.name, s.id));
+    }
+    const showCurrent = () => (list.value = buttons.querySelector('[aria-pressed="true"]').dataset.scenario);
+    new MutationObserver(showCurrent).observe(buttons, { subtree: true, attributes: true });
+    list.addEventListener('change', () => buttons.querySelector(`[data-scenario="${list.value}"]`).click());
+    showCurrent();
+
+    // Graphs and Sliders open and close
+    document.querySelectorAll('[data-panel]').forEach((button) => {
+      button.addEventListener('click', () => {
+        button.setAttribute('aria-pressed', document.body.classList.toggle(button.dataset.panel));
+      });
+    });
+
+    // Start moving when the page opens
+    document.getElementById('restartButton').click();
+  });
+</script>
+</body>
+</html>
