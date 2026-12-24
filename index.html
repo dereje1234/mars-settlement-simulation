@@ -4,41 +4,69 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mars settlement simulator</title>
-<link rel="icon" href="data:,">
+<meta name="description" content="3D simulation of a Mars settlement: population, resource stock and production, with dust storms and supply ships.">
+<meta name="theme-color" content="#1d0c08">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239c3d24'/%3E%3Cpath d='M5 23a11 11 0 0 1 22 0z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="script.js" defer></script>
-  <script src="scene3d.js" type="module"></script>
+<script src="scene3d.js" type="module"></script>
 <style>
-  /* One clean screen: the picture and one control bar */
+  /* Front page: the 3D base and one control bar */
   body:not(.presenting) main { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); height: 100vh; height: 100dvh; }
   body:not(.presenting) main > section { display: none; }
-  body:not(.presenting) main > .scene { grid-area: 1 / 1; display: flex; min-height: 0; padding: 18px 24px; }
-  body:not(.presenting) main > .deck { grid-area: 3 / 1; display: block; padding: 12px 24px; }
-  .scene h1 { font-size: clamp(24px, 2.4vw, 34px); }
-  .scene .verdict { font-size: clamp(17px, 1.5vw, 21px); margin-top: 6px; }
-  .scene-title { max-width: 620px; }
+  body:not(.presenting) main > .scene { grid-area: 1 / 1; display: flex; min-height: 0; padding: 20px 28px; }
+  .scene { background: linear-gradient(#e0a272, #f6d6b8 45%, #c4603a 75%); }
+  .scene h1 { font-size: clamp(20px, 1.7vw, 26px); }
+  .scene .verdict { max-width: 560px; margin-top: 6px; font-size: clamp(18px, 1.6vw, 23px); opacity: 0; transition: opacity 0.6s; }
+  body.finished .scene .verdict { opacity: 1; }
+  .scene-figures { text-align: right; }
+  body:not(.presenting) .scene-figures dd { font-size: clamp(24px, 2.3vw, 34px); }
+  .scene-figures div { min-width: 70px; }
+  #sceneCanvas { animation: appear 0.5s 4s both; } /* the 2D picture shows only if 3D does not load */
+  @keyframes appear { from { opacity: 0; } }
+  body:not(.presenting):not(.labels) .scene > span { display: none !important; }
 
   /* Control bar */
-  .deck .wrap { max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .deck #timeline { flex: 1 1 200px; }
-  .deck #scenario { width: 250px; }
-  .deck button { padding: 0 16px; }
+  body:not(.presenting) main > .deck { grid-area: 3 / 1; display: block; padding: 10px 28px; background: #1d0c08; }
+  .bar { display: flex; align-items: center; gap: 14px; }
+  .bar #scenario { width: 240px; }
+  .deck button, .deck select { border-color: transparent; background: #ffffff1a; }
+  .bar #timeline { flex: 1; accent-color: #ef6a3c; }
+  .menu { position: relative; }
+  .menu-list { position: absolute; right: 0; bottom: 56px; z-index: 9; width: 230px; padding: 8px; border-radius: 10px; background: #1d0c08; box-shadow: 0 8px 30px #0008; }
+  .menu-list button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0 12px; background: none; text-align: left; }
+  .deck .menu-list button[aria-pressed='true'] { background: none; color: #fff; }
+  .menu-list button[aria-pressed='true']::after { content: 'on'; color: #ffa47e; }
+  .deck .menu-list button:hover { background: #ffffff1f; }
 
-  /* Panels that open from the bar */
-  body.graphs:not(.presenting) main > .results { grid-area: 2 / 1; display: block; padding: 12px 24px; }
-  body:not(.presenting) .results .chart { height: 21vh; }
+  /* Panels opened from the menu */
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  body.graphs:not(.presenting) main > .results { grid-area: 2 / 1; display: block; padding: 8px 28px 12px; }
+  body:not(.presenting) .results .chart { height: 20vh; }
   .results .wrap { max-width: none; }
   .time-charts { grid-template-columns: 1fr 1fr; }
+  body.presenting .panel-close { display: none; }
   body.settings:not(.presenting) main > .controls {
-    grid-area: 1 / 1 / 3 / 2; justify-self: end; z-index: 5; display: block; width: 300px; padding: 16px 20px; overflow-y: auto;
+    grid-area: 1 / 1 / 3 / 2; justify-self: end; z-index: 5; display: block; width: 310px; padding: 14px 20px; overflow-y: auto;
   }
-  .sliders { grid-template-columns: 1fr; gap: 14px; }
+  .controls h2 { font-size: 22px; }
+  .sliders { grid-template-columns: 1fr; gap: 14px; margin: 12px 0 16px; }
   .sliders .wide { display: none; }
   .sliders input { height: 30px; }
 
+  /* Equations window */
+  dialog { width: min(960px, 94vw); max-height: 90vh; padding: 22px 28px 28px; border: 0; border-radius: 12px; }
+  dialog::backdrop { background: #1d0c08b3; }
+  dialog button { background: #ffffff1a; border-color: transparent; }
+  dialog h3 { margin: 24px 0 4px; }
+  .equations { display: flex; flex-wrap: wrap; gap: 14px 44px; margin-top: 16px; }
+
   @media (max-width: 760px) {
-    .deck #scenario { flex: 1; width: auto; }
-    .deck #timeline { flex-basis: 100%; }
+    body:not(.presenting) main > .scene, body:not(.presenting) main > .deck { padding-inline: 16px; }
+    .scene-figures { text-align: left; }
+    .bar { flex-wrap: wrap; gap: 6px 10px; }
+    .bar #scenario { flex: 1; width: auto; }
+    .bar #timeline { order: 9; flex-basis: 100%; }
     .time-charts { grid-template-columns: 1fr; }
     body:not(.presenting) .results .chart { height: 13vh; }
   }
@@ -47,7 +75,7 @@
 <body>
 <main>
 
-  <!-- The picture -->
+  <!-- 3D base -->
   <section class="scene" data-view="sim">
     <canvas id="sceneCanvas" role="img" aria-label="Mars settlement"></canvas>
     <div class="scene-title">
@@ -61,10 +89,10 @@
     </dl>
   </section>
 
-  <!-- Graphs button -->
+  <!-- Menu: Graphs -->
   <section class="results band" data-view="sim">
     <div class="wrap">
-      <div id="legend" class="legend"></div>
+      <div class="panel-head"><div id="legend" class="legend"></div><button type="button" class="panel-close" data-panel="graphs">Close</button></div>
       <div class="time-charts">
         <figure><figcaption>Population <small>people</small></figcaption><svg class="chart" id="chartP" role="img" aria-label="Population over time"></svg></figure>
         <figure><figcaption>Resource stock <small>kg</small></figcaption><svg class="chart" id="chartR" role="img" aria-label="Resource stock over time"></svg></figure>
@@ -72,21 +100,29 @@
     </div>
   </section>
 
-  <!-- Sliders button -->
+  <!-- Menu: Settings -->
   <section class="controls">
+    <div class="panel-head"><h2>Settings</h2><button type="button" data-panel="settings">Close</button></div>
+    <div id="sliders" class="sliders"></div>
     <button type="button" id="resetButton">Back to report values</button>
-    <div id="sliders" class="sliders" style="margin-top:14px"></div>
   </section>
 
   <!-- Control bar -->
   <section class="deck">
-    <div class="wrap">
+    <div class="bar">
       <button type="button" id="playButton" class="primary">Play</button>
       <select id="scenario" aria-label="Scenario"></select>
       <input type="range" id="timeline" min="0" max="1000" value="0" aria-label="Day in the run">
-      <button type="button" data-panel="graphs" aria-pressed="false">Graphs</button>
-      <button type="button" data-panel="settings" aria-pressed="false">Sliders</button>
-      <button type="button" id="presentButton">Present</button>
+      <div class="menu">
+        <button type="button" id="menuButton" aria-expanded="false">Menu</button>
+        <div id="menuList" class="menu-list" hidden>
+          <button type="button" data-panel="graphs" aria-pressed="false">Graphs</button>
+          <button type="button" data-panel="settings" aria-pressed="false">Settings</button>
+          <button type="button" data-panel="labels" aria-pressed="false">Labels</button>
+          <button type="button" id="aboutButton">Equations and checks</button>
+          <button type="button" id="presentButton">Present</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -116,6 +152,22 @@
   </div></section>
 </main>
 
+<!-- Menu: Equations and checks -->
+<dialog id="about" class="model">
+  <div class="panel-head"><h2>Equations and checks</h2><button type="button" id="aboutClose">Close</button></div>
+  <div class="equations">
+    <math displaystyle="true"><mfrac><mrow><mi>d</mi><mi>P</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mi>P</mi><mo>(</mo><mfrac><mrow><mi>r</mi><mi>R</mi></mrow><mrow><mi>H</mi><mo>+</mo><mi>R</mi></mrow></mfrac><mo>−</mo><mi>d</mi><mo>)</mo></math>
+    <math displaystyle="true"><mfrac><mrow><mi>d</mi><mi>R</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mi>B</mi><mo>−</mo><mi>c</mi><mi>P</mi><mo>−</mo><mi>m</mi><mi>R</mi></math>
+    <math displaystyle="true"><mfrac><mrow><mi>d</mi><mi>B</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1</mn><mi>τ</mi></mfrac><mo>(</mo><mfrac><mrow><mi>β</mi><mi>P</mi></mrow><mrow><mi>K</mi><mo>+</mo><mi>P</mi></mrow></mfrac><mo>−</mo><mi>B</mi><mo>)</mo></math>
+  </div>
+  <h3>Equilibria and eigenvalues at the current settings</h3>
+  <table id="eigenTable" class="stack"><thead><tr><th>Equilibrium</th><th>People</th><th>One more person adds / uses</th><th>Eigenvalues, 1/day</th><th>Time scales</th><th>Type</th></tr></thead><tbody></tbody></table>
+  <h3>Report values, recomputed here</h3>
+  <table id="checkTable"><thead><tr><th>Quantity</th><th>Report</th><th>Simulator</th></tr></thead><tbody></tbody></table>
+  <p class="note">MATH 2010 final project, Group 7. Only c = 3.2 kg per person per day is published data. The other values are illustrative, so this is not a forecast.</p>
+</dialog>
+
+<!-- Present mode: caption and buttons -->
 <aside id="presenter" class="presenter" aria-label="Presentation" tabindex="-1" hidden>
   <div class="presenter-text" aria-live="polite"><h2 id="slideTitle"></h2><p id="slideText"></p></div>
   <div class="row presenter-buttons">
@@ -132,14 +184,13 @@
   <select id="runLength"></select><select id="playSpeed"><option value="1">1</option></select>
   <button id="restartButton"></button><button id="themeButton"></button><button id="keepButton"></button>
   <button id="clearButton"></button><button id="csvButton"></button><button id="byBeta"></button><button id="byC"></button>
-  <table id="eigenTable"><thead><tr><th></th></tr></thead><tbody></tbody></table>
-  <table id="analogyTable"><tbody></tbody></table><table id="checkTable"><tbody></tbody></table>
+  <table id="analogyTable"><tbody></tbody></table>
 </div>
 
 <script>
   addEventListener('load', () => {
-    const list = document.getElementById('scenario');
-    const buttons = document.getElementById('scenarioButtons');
+    const get = (id) => document.getElementById(id);
+    const list = get('scenario'), buttons = get('scenarioButtons'), menu = get('menuList'), about = get('about');
 
     // Scenario list
     let group;
@@ -156,15 +207,33 @@
     list.addEventListener('change', () => buttons.querySelector(`[data-scenario="${list.value}"]`).click());
     showCurrent();
 
-    // Graphs and Sliders open and close
+    // Menu
+    const openMenu = (open) => {
+      menu.hidden = !open;
+      get('menuButton').setAttribute('aria-expanded', open);
+    };
+    get('menuButton').addEventListener('click', () => openMenu(menu.hidden));
+    addEventListener('click', (e) => e.target.closest('#menuButton') || openMenu(false));
+    addEventListener('keydown', (e) => e.key === 'Escape' && openMenu(false));
+
+    // Graphs, Settings and Labels: open and close
     document.querySelectorAll('[data-panel]').forEach((button) => {
       button.addEventListener('click', () => {
-        button.setAttribute('aria-pressed', document.body.classList.toggle(button.dataset.panel));
+        const name = button.dataset.panel, on = document.body.classList.toggle(name);
+        menu.querySelector(`[data-panel="${name}"]`).setAttribute('aria-pressed', on);
       });
     });
 
+    // Equations window
+    get('aboutButton').addEventListener('click', () => about.showModal());
+    get('aboutClose').addEventListener('click', () => about.close());
+
+    // The result sentence appears when the run is finished
+    const time = get('timeline');
+    new MutationObserver(() => document.body.classList.toggle('finished', +time.value >= 999)).observe(time, { attributes: true });
+
     // Start moving when the page opens
-    document.getElementById('restartButton').click();
+    get('restartButton').click();
   });
 </script>
 </body>
