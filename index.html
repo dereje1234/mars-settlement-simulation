@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mars settlement simulator</title>
+    <meta name="description" content="Interactive simulation of population, resource stock and production in a Mars settlement, with dust storms, supply ships, eigenvalues and an equivalent circuit.">
+    <meta name="theme-color" content="#4a1a10">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239c3d24'/%3E%3Cpath d='M5 23a11 11 0 0 1 22 0z' fill='%23fff'/%3E%3Cpath d='M13 23v-4a3 3 0 0 1 6 0v4z' fill='%239c3d24'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+
+  <body>
+    <!-- Top bar -->
+    <header class="topbar">
+      <span class="topbar-title">MATH 2010 final project, Group 7</span>
+      <nav aria-label="Sections">
+        <a href="#simulator">Simulator</a>
+        <a href="#controls">Controls</a>
+        <a href="#scenarios">Results</a>
+        <a href="#theory">Theory</a>
+        <a href="#electrical">Circuit view</a>
+        <a href="#model">Model</a>
+      </nav>
+      <div class="topbar-actions">
+        <button type="button" id="themeButton">Dark</button>
+        <button type="button" id="presentButton" class="primary">Present full screen</button>
+      </div>
+    </header>
+
+    <noscript><p class="noscript">This simulator needs JavaScript. Please turn it on in your browser.</p></noscript>
+
+    <main>
+      <!-- 1. The settlement: animated picture and live values -->
+      <section id="simulator" class="scene" data-view="sim">
+        <canvas id="sceneCanvas" role="img" aria-label="Illustrated Mars settlement"></canvas>
+        <div class="scene-title">
+          <h1>Mars settlement simulator</h1>
+          <p>People use up one shared stock of oxygen, water and food, and refill it after a delay.</p>
+        </div>
+        <dl class="figures scene-figures">
+          <div><dt>day</dt><dd id="liveDay">0</dd></div>
+          <div><dt>people</dt><dd id="livePeople">0</dd></div>
+          <div><dt>days of stock left</dt><dd id="liveStock">0</dd></div>
+          <div><dt>kg made per day</dt><dd id="liveMade">0</dd></div>
+        </dl>
+      </section>
+
+      <!-- 2. Playback and scenario buttons -->
+      <section class="deck band">
+        <div class="wrap">
+          <div class="row">
+            <button type="button" id="playButton" class="primary">Play</button>
+            <button type="button" id="restartButton">Restart</button>
+            <input type="range" id="timeline" min="0" max="1000" value="0" aria-label="Day in the run">
+            <label class="row">Run length <select id="runLength"></select></label>
+            <label class="row">Speed
+              <select id="playSpeed">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select>
+            </label>
+          </div>
+          <div id="scenarioButtons" class="scenario-groups"></div>
+        </div>
+      </section>
+
+      <!-- 3. Result of the current run -->
+      <section class="results band" data-view="sim">
+        <div class="wrap">
+          <div class="result-head">
+            <p id="verdict" class="verdict" aria-live="polite"></p>
+            <dl id="runFigures" class="figures small"></dl>
+          </div>
+          <div id="legend" class="legend"></div>
+          <div class="time-charts">
+            <figure>
+              <figcaption>Population <small>people</small></figcaption>
+              <svg class="chart" id="chartP" role="img" aria-label="Population over time"></svg>
+            </figure>
+            <figure>
+              <figcaption>Resource stock <small>kg</small></figcaption>
+              <svg class="chart" id="chartR" role="img" aria-label="Resource stock over time"></svg>
+            </figure>
+            <figure>
+              <figcaption>Made and used <small>kg per day</small></figcaption>
+              <svg class="chart" id="chartB" role="img" aria-label="Production and consumption over time"></svg>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Sliders -->
+      <section id="controls" class="controls band">
+        <div class="wrap">
+          <div class="row spread">
+            <h2>Change the settlement</h2>
+            <div class="row">
+              <button type="button" id="keepButton">Keep this run to compare</button>
+              <button type="button" id="clearButton" hidden>Clear kept runs</button>
+              <button type="button" id="csvButton">Download data (CSV)</button>
+              <button type="button" id="resetButton">Back to report values</button>
+            </div>
+          </div>
+          <div id="sliders" class="sliders"></div>
+        </div>
+      </section>
+
+      <!-- 5. All cases side by side -->
+      <section id="scenarios" class="cases band" data-view="storms ships">
+        <div class="wrap">
+          <h2>Dust storm and supply ship results</h2>
+          <div class="two-columns">
+            <div class="storm-cases">
+              <h3>Four dust storm cases, starting from the settled base</h3>
+              <div class="scroll">
+                <table id="stormTable">
+                  <thead><tr><th>Case</th><th>Days without stock</th><th>Lowest stock</th><th>Lowest population</th><th>People, day 1,500</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="note">The storm cuts production capacity to 30% from day 100 to day 280.</p>
+            </div>
+            <div class="ship-cases">
+              <h3>A crew of 6 with a supply ship every 780 days</h3>
+              <div class="scroll">
+                <table id="shipTable">
+                  <thead><tr><th>Each ship brings</th><th>Passes the threshold</th><th>People, day 12,000</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="note">Supply ships are an addition to the report, which describes resupply but does not simulate it.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Phase portrait, bifurcation, eigenvalues -->
+      <section id="theory" class="theory band" data-view="theory">
+        <div class="wrap">
+          <h2>Why there is a threshold</h2>
+          <p>Stock and production adjust over months, population over years. So every run drops quickly onto the blue curve, then creeps along it: to the right where the stock is above the dashed line (births beat deaths), to the left where it is below.</p>
+          <div class="two-charts">
+            <figure>
+              <figcaption>Stock against population</figcaption>
+              <svg class="chart tall" id="chartPhase" role="img" aria-label="Phase portrait: stock against population, with both equilibria"></svg>
+            </figure>
+            <figure>
+              <figcaption>When both equilibria vanish
+                <span class="row toggle">
+                  <button type="button" id="byBeta" aria-pressed="true">Capacity β</button>
+                  <button type="button" id="byC" aria-pressed="false">Consumption c</button>
+                </span>
+              </figcaption>
+              <svg class="chart tall" id="chartBif" role="img" aria-label="Equilibrium population against a parameter"></svg>
+            </figure>
+          </div>
+          <div class="not-presented">
+            <h3>Equilibria and eigenvalues at the current settings</h3>
+            <table id="eigenTable" class="stack">
+              <thead><tr><th>Equilibrium</th><th>People</th><th>One more person adds / uses</th><th>Eigenvalues, 1/day</th><th>Time scales</th><th>Type</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Electrical engineering view -->
+      <section id="electrical" class="electrical band" data-view="electrical">
+        <div class="wrap">
+          <h2>The same system as a circuit</h2>
+          <p>The stock behaves like the charge on a capacitor: production charges it, people are the load, and losses leak it away. One extra person adds g'(P) of supply and c of load. Where supply gains more, the feedback is positive and E1 has a pole in the right half-plane.</p>
+          <div class="two-charts">
+            <figure>
+              <figcaption>Equivalent circuit, live <small id="chargeState"></small></figcaption>
+              <svg class="chart tall" id="chartCircuit" role="img" aria-label="Equivalent circuit with a current source, leak resistor, capacitor and variable load"></svg>
+            </figure>
+            <figure>
+              <figcaption>Pole map <small>eigenvalues, 1/day</small></figcaption>
+              <svg class="chart tall" id="chartPoles" role="img" aria-label="Poles of the linearised system at each equilibrium"></svg>
+            </figure>
+          </div>
+          <div class="scroll not-presented">
+            <table id="analogyTable">
+              <thead><tr><th>In the settlement</th><th>In the circuit</th><th>Value now</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Conclusion -->
+      <section class="needs band" data-view="needs">
+        <div class="wrap">
+          <h2>What the settlement needs to survive</h2>
+          <dl id="needs" class="figures large"></dl>
+        </div>
+      </section>
+
+      <!-- 9. Equations, numerical method, checks -->
+      <section id="model" class="model band">
+        <div class="wrap">
+          <h2>The model and how it was checked</h2>
+          <div class="two-columns">
+            <div>
+              <div class="equation">
+                <math displaystyle="true"><mfrac><mrow><mi>d</mi><mi>P</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mi>P</mi><mo>(</mo><mfrac><mrow><mi>r</mi><mi>R</mi></mrow><mrow><mi>H</mi><mo>+</mo><mi>R</mi></mrow></mfrac><mo>−</mo><mi>d</mi><mo>)</mo></math>
+                <p>Population: births rise with the stock, deaths are constant.</p>
+              </div>
+              <div class="equation">
+                <math displaystyle="true"><mfrac><mrow><mi>d</mi><mi>R</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mi>B</mi><mo>−</mo><mi>c</mi><mi>P</mi><mo>−</mo><mi>m</mi><mi>R</mi></math>
+                <p>Stock: what is made, minus what is used, minus leaks and spoilage.</p>
+              </div>
+              <div class="equation">
+                <math displaystyle="true"><mfrac><mrow><mi>d</mi><mi>B</mi></mrow><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo>=</mo><mfrac><mn>1</mn><mi>τ</mi></mfrac><mo>(</mo><mfrac><mrow><mi>β</mi><mi>P</mi></mrow><mrow><mi>K</mi><mo>+</mo><mi>P</mi></mrow></mfrac><mo>−</mo><mi>B</mi><mo>)</mo></math>
+                <p>Production: moves toward what the workforce can run, with delay τ.</p>
+              </div>
+              <h3>What to keep in mind</h3>
+              <ul>
+                <li>Solved in your browser with the fourth-order Runge–Kutta method. The step is a quarter of a day on short runs and four days on the longest.</li>
+                <li>The stock cannot go below zero. The model adds no extra deaths while it is empty, so read an empty stock as a life-support failure.</li>
+                <li>Only c = 3.2 kg per person per day comes from published data. The other values are illustrative, so this shows the mechanism and is not a forecast.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Report values, recomputed here</h3>
+              <table id="checkTable">
+                <thead><tr><th>Quantity</th><th>Report</th><th>Simulator</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Presentation mode: caption and slide buttons -->
+    <aside id="presenter" class="presenter" aria-label="Presentation" tabindex="-1" hidden>
+      <div class="presenter-text" aria-live="polite">
+        <h2 id="slideTitle"></h2>
+        <p id="slideText"></p>
+      </div>
+      <div class="row presenter-buttons">
+        <button type="button" id="slideBack">Back</button>
+        <span id="slideCount"></span>
+        <button type="button" id="slideNext" class="primary">Next</button>
+        <button type="button" id="slidePlay">Pause</button>
+        <button type="button" id="slideExit">Exit</button>
+      </div>
+    </aside>
+
+    <div id="tooltip" class="tooltip" hidden></div>
+  </body>
+</html>
